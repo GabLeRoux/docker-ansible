@@ -1,21 +1,17 @@
-FROM docker.io/library/python:3.7-alpine
+FROM docker.io/library/python:3.12
 
 COPY requirements.txt ./
 
-RUN apk add --update --no-cache \
+RUN apt-get update && apt-get install -y --no-install-recommends \
     openssh-client \
     rsync \
-    musl-dev \
+    build-essential \
     libffi-dev \
-    openssl-dev \
-    cargo
-RUN apk add --update --no-cache \
-    --virtual .build-deps \
-    make \
-    gcc \
-    python3-dev \
-    && pip install --no-cache-dir --upgrade pip \
-    && pip install --no-cache-dir -r requirements.txt \
-    && apk del .build-deps
+    libssl-dev \
+    cargo \
+    && rm -rf /var/lib/apt/lists/*
 
-CMD ['ansible']
+RUN pip install --no-cache-dir --upgrade pip \
+    && pip install --no-cache-dir -r requirements.txt
+
+CMD ["ansible"]
