@@ -1,0 +1,7 @@
+vulnerabilities:
+  - id: CVE-2025-47273
+    purls:
+      - pkg:pypi/setuptools@70.3.0
+    statement: >-
+      setuptools is not installed. pip bundles only its pkg_resources module, and the flaw is in PackageIndex,
+      which pip does not bundle.

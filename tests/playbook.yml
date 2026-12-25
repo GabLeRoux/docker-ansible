@@ -1,0 +1,37 @@
+# Smoke test of the image: core modules, a bundled collection, vault crypto and the ssh/rsync clients.
+- name: Smoke test
+  hosts: localhost
+  connection: local
+  tasks:
+    - name: Create the source directory
+      ansible.builtin.file:
+        path: /tmp/src
+        state: directory
+        mode: "0755"
+
+    - name: Write a file with a bundled community collection
+      community.general.ini_file:
+        path: /tmp/src/test.ini
+        section: image
+        option: arch
+        value: "{{ ansible_facts['architecture'] }}"
+        mode: "0644"
+
+    - name: Copy it with rsync
+      ansible.builtin.command: rsync -a /tmp/src/ /tmp/dst/
+      changed_when: true
+
+    - name: Read the copy back
+      ansible.builtin.slurp:
+        src: /tmp/dst/test.ini
+      register: copied
+
+    - name: Check the content and a vault round trip
+      ansible.builtin.assert:
+        that:
+          - ansible_facts['architecture'] in (copied.content | b64decode)
+          - ('secret' | ansible.builtin.vault('key') | ansible.builtin.unvault('key')) == 'secret'
+
+    - name: Check that the ssh tools run
+      ansible.builtin.shell: ssh -V && ssh-keygen -q -t ed25519 -N '' -f /tmp/key && eval "$(ssh-agent -s)" && ssh-add /tmp/key
+      changed_when: true
