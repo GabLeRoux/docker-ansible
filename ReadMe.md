@@ -2,24 +2,29 @@
 
 Docker image to use [`ansible`](https://www.ansible.com/) and `ssh` in a CI :+1:
 
+It contains Python on Debian slim, the `ansible` community package, the OpenSSH client and `rsync`, for `linux/amd64` and `linux/arm64`. Nothing else: add what you need (`git`, `sshpass`, `unzip`...) with `apt-get update && apt-get install -y <package>`.
+
 [![Docker Stars](https://img.shields.io/docker/stars/gableroux/ansible.svg)](https://hub.docker.com/r/gableroux/ansible)
 [![Docker Pulls](https://img.shields.io/docker/pulls/gableroux/ansible.svg)](https://hub.docker.com/r/gableroux/ansible)
 
-## Usage
+## Quick start
 
-### Command line
+Run a playbook from the current directory:
 
 ```bash
-docker run --rm -it gableroux/ansible:15.1.0 ansible --version
+docker run --rm -it -v "$PWD:/work" -w /work gableroux/ansible:15 ansible-playbook -i hosts deploy.yml
 ```
 
-### gitlab-ci example
+The same images are on Docker Hub (`gableroux/ansible`) and on GHCR (`ghcr.io/gableroux/ansible`).
+
+<details>
+<summary>GitLab CI example</summary>
 
 ```yaml
 .ansible: &ansible
   stage: deploy
   when: manual
-  image: gableroux/ansible:15.1.0
+  image: gableroux/ansible:15
   before_script:
     # https://docs.gitlab.com/ee/ci/ssh_keys/
     - eval $(ssh-agent -s)
@@ -30,22 +35,25 @@ docker run --rm -it gableroux/ansible:15.1.0 ansible --version
     - chmod 644 ~/.ssh/known_hosts
     - echo "$SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add - > /dev/null
 
-deploy-example-master:
+deploy-example:
   <<: *ansible
   script:
     - ansible --version
     - ansible-playbook -i host-example deploy.yml
   only:
-    - master
+    - main
 ```
 
-### GitHub Actions example
+</details>
+
+<details>
+<summary>GitHub Actions example</summary>
 
 ```yaml
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    container: gableroux/ansible:15.1.0
+    container: gableroux/ansible:15
     steps:
       - uses: actions/checkout@v7
       - name: Run the playbook
@@ -59,45 +67,70 @@ jobs:
           ansible-playbook -i hosts deploy.yml
 ```
 
-### What is in the image
+</details>
 
-Python 3.14 on Debian slim, `ansible`, the OpenSSH client and `rsync`, for `linux/amd64` and `linux/arm64`. Anything else (`git`, `sshpass`, `unzip`...) can be added with `apt-get update && apt-get install -y <package>`.
+## Tags
 
-Images up to `4.10.0` were based on Alpine: replace `apk add` with `apt-get install` when you upgrade from them.
+| Tag | Example | Promise |
+| --- | --- | --- |
+| Ansible version | `15.1.0` | Published once, never replaced |
+| Ansible version and date | `15.1.0-20270104` | Same Ansible, rebuilt with newer system packages. Never replaced |
+| Major version | `15` | Moves to the newest image of that major version |
+| `latest` | | Not maintained: on Docker Hub it is still an Alpine image from 2021 |
 
-## FAQ
+Tags such as `sha256-...` hold signatures. `4.10.0` and older tags are kept as they are: based on Alpine, without updates or signatures. When you upgrade from them, replace `apk add` with `apt-get install`.
 
-### How to deploy new docker image
+### Pin an image
 
-There is a script in `scripts` that reads values from `versions.txt` and runs required commands to push to the repository with tags and trigger docker hub. :v:
+Use a full version, or add the digest to be sure of the exact content:
 
-### Why bother using a docker image
+```bash
+docker buildx imagetools inspect gableroux/ansible:15 # prints the digest
+docker run --rm gableroux/ansible:15@sha256:<digest> ansible --version
+```
 
-Installing with `pip` is fine, but pulling this image is faster.
+### Verify an image
 
-### Why not use an official ansible image?
+Images are signed by the workflow of this repository, without a long-lived key. With [cosign](https://docs.sigstore.dev/cosign/):
 
-[As described here in the short description](https://store.docker.com/r/ansible/ansible):
+```bash
+cosign verify gableroux/ansible:15 \
+  --certificate-identity https://github.com/GabLeRoux/docker-ansible/.github/workflows/docker.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
 
-> Images for automated testing of Ansible. They do not include Ansible and are not for end users.
+Each image also carries its list of packages (SBOM) and its build provenance:
 
-The official image is used to run tests for the ansible project. I wish they had and official image for actually running ansible.
+```bash
+docker buildx imagetools inspect gableroux/ansible:15 --format '{{ json .SBOM }}'
+docker buildx imagetools inspect gableroux/ansible:15 --format '{{ json .Provenance }}'
+```
 
-### My version is not there, what can I do?
+### Run as another user
 
-Have a look at [hub.docker.com/r/gableroux/ansible/tags](https://hub.docker.com/r/gableroux/ansible/tags), most versions are available. There are automatic PRs setup for upgrading the project so the version you're looking for should be there. If for some reason, it's still not there, you can fork the project, replace `ENV` and push your own image. Image building is done trough github-actions.
+The default user is root, so that jobs can install packages and write to `/root/.ssh`. Ansible also works as a user without privileges, with a writable home:
 
-### Can I contribute?
+```bash
+docker run --rm --user nobody -e HOME=/tmp -v "$PWD:/work" -w /work gableroux/ansible:15 ansible-playbook -i hosts deploy.yml
+```
 
-Yes, why not?
+## Supported versions
 
-### There are already a lot of ansible docker images out there, why a new one?
+Only the newest Ansible release gets rebuilds. See the [Ansible support table](https://docs.ansible.com/ansible/latest/reference_appendices/release_and_maintenance.html) for the Python versions that your hosts need.
 
-I don't trust people when it comes to running critical code against infrastructure. If you wish to use this, I recommend you to fork it and build your own. There are many good alternatives, notably [William-Yeh/docker-ansible](https://github.com/William-Yeh/docker-ansible), but I found it was kind of big or doing too many things. This docker image is based on `python:slim` and only adds what Ansible needs :)
+## How a release happens
 
-### How is this image deployed to docker hub?
+1. Dependabot proposes new versions of Ansible, of the base image and of the GitHub actions, at least 7 days after their release. A maintainer merges them.
+2. Every merge, and every Monday, the [workflow](https://github.com/GabLeRoux/docker-ansible/blob/main/.github/workflows/docker.yml) builds both architectures, runs the [tests](https://github.com/GabLeRoux/docker-ansible/tree/main/tests), and stops if a high or critical vulnerability has a fix.
+3. The tested images are signed and published. A rebuild with the same packages is not published.
 
-I'm using [github-actions](https://github.com/features/actions). See [`.github/workflows/`](https://github.com/gableroux/docker-ansible/tree/main/.github/workflows/)
+To change the Ansible version by hand, edit `requirements.in`, then run:
+
+```bash
+uvx --python 3.14 --from pip-tools pip-compile --generate-hashes --strip-extras --allow-unsafe requirements.in
+```
+
+GitHub pauses the Monday run after 60 days without activity in the repository. Enable it again in the Actions tab.
 
 ## License
 
