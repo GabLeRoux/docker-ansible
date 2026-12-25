@@ -4,23 +4,22 @@ Docker image to use [`ansible`](https://www.ansible.com/) and `ssh` in a CI :+1:
 
 [![Docker Stars](https://img.shields.io/docker/stars/gableroux/ansible.svg)](https://hub.docker.com/r/gableroux/ansible)
 [![Docker Pulls](https://img.shields.io/docker/pulls/gableroux/ansible.svg)](https://hub.docker.com/r/gableroux/ansible)
-[![Requirements Status](https://requires.io/github/GabLeRoux/docker-ansible/requirements.svg?branch=main)](https://requires.io/github/GabLeRoux/docker-ansible/requirements/?branch=main)
 
 ## Usage
 
 ### Command line
 
 ```bash
-docker run --rm -it gableroux/ansible:5.1.0
+docker run --rm -it gableroux/ansible:15.1.0 ansible --version
 ```
 
 ### gitlab-ci example
 
 ```yaml
-.ansible:5.1.0
+.ansible: &ansible
   stage: deploy
   when: manual
-  image: gableroux/ansible:5.1.0
+  image: gableroux/ansible:15.1.0
   before_script:
     # https://docs.gitlab.com/ee/ci/ssh_keys/
     - eval $(ssh-agent -s)
@@ -39,6 +38,32 @@ deploy-example-master:
   only:
     - master
 ```
+
+### GitHub Actions example
+
+```yaml
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    container: gableroux/ansible:15.1.0
+    steps:
+      - uses: actions/checkout@v7
+      - name: Run the playbook
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          eval "$(ssh-agent -s)"
+          echo "$SSH_PRIVATE_KEY" | tr -d '\r' | ssh-add -
+          echo "$SSH_KNOWN_HOSTS" > /etc/ssh/ssh_known_hosts
+          ansible-playbook -i hosts deploy.yml
+```
+
+### What is in the image
+
+Python 3.14 on Debian slim, `ansible`, the OpenSSH client and `rsync`, for `linux/amd64` and `linux/arm64`. Anything else (`git`, `sshpass`, `unzip`...) can be added with `apt-get update && apt-get install -y <package>`.
+
+Images up to `4.10.0` were based on Alpine: replace `apk add` with `apt-get install` when you upgrade from them.
 
 ## FAQ
 
@@ -68,7 +93,7 @@ Yes, why not?
 
 ### There are already a lot of ansible docker images out there, why a new one?
 
-I don't trust people when it comes to running critical code against infrastructure. If you wish to use this, I recommend you to fork it and build your own. There are many good alternatives, notably [William-Yeh/docker-ansible](https://github.com/William-Yeh/docker-ansible), but I found it was kind of big or doing too many things. This docker image is based on alpine and is very minimal and small :)
+I don't trust people when it comes to running critical code against infrastructure. If you wish to use this, I recommend you to fork it and build your own. There are many good alternatives, notably [William-Yeh/docker-ansible](https://github.com/William-Yeh/docker-ansible), but I found it was kind of big or doing too many things. This docker image is based on `python:slim` and only adds what Ansible needs :)
 
 ### How is this image deployed to docker hub?
 
