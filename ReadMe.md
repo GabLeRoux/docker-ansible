@@ -108,10 +108,11 @@ docker buildx imagetools inspect gableroux/ansible:15 --format '{{ json .Provena
 
 ### Run as another user
 
-The default user is root, so that jobs can install packages and write to `/root/.ssh`. Ansible also works as a user without privileges, with a writable home:
+The default user is root, so that jobs can install packages and write to `/root/.ssh`. Ansible also works as a user without privileges, with writable directories:
 
 ```bash
-docker run --rm --user nobody -e HOME=/tmp -v "$PWD:/work" -w /work gableroux/ansible:15 ansible-playbook -i hosts deploy.yml
+docker run --rm --user nobody -e HOME=/tmp -e ANSIBLE_REMOTE_TMP=/tmp/.ansible \
+  -v "$PWD:/work" -w /work gableroux/ansible:15 ansible-playbook -i hosts deploy.yml
 ```
 
 ## Supported versions
