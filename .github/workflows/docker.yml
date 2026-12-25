@@ -50,6 +50,8 @@ jobs:
         run: |
           for arch in amd64 arm64; do
             docker buildx build --platform "linux/$arch" --load --tag "ansible-test:$arch" .
+            # The default command prints the usage of ansible.
+            docker run --rm --platform "linux/$arch" "ansible-test:$arch" 2>&1 | grep 'usage: ansible'
             docker run --rm --platform "linux/$arch" "ansible-test:$arch" ansible --version
             docker run --rm --platform "linux/$arch" --volume "$PWD/tests:/tests:ro" "ansible-test:$arch" \
               ansible-playbook /tests/playbook.yml
